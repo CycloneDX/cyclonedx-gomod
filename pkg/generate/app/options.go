@@ -63,6 +63,15 @@ func WithIncludeStdlib(enable bool) Option {
 	}
 }
 
+// WithNoGraph skips go mod graph and omits dependency relationships.
+// Component collection is unaffected. By default, the graph is included.
+func WithNoGraph(enable bool) Option {
+	return func(g *generator) error {
+		g.noGraph = enable
+		return nil
+	}
+}
+
 // WithLicenseDetector sets the license detector.
 //
 // When nil, no license detection will be performed. Default is nil.

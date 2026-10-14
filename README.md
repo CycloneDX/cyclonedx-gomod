@@ -139,6 +139,7 @@ FLAGS
   -license-confidence-threshold 0.85  Minimum confidence (0.0-1.0) required for a detected license to be included
   -licenses=false                     Perform license detection
   -main string                        Path to the application's main package, relative to MODULE_PATH
+  -no-graph=false                     Skip go mod graph and omit dependency relationships
   -noserial=false                     Omit serial number
   -notimestamp=false                  Omit timestamp
   -output -                           Output file path (or - for STDOUT)

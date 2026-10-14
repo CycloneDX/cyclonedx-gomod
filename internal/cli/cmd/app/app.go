@@ -121,6 +121,7 @@ func Exec(options Options) error {
 		app.WithIncludePaths(options.IncludePaths),
 		app.WithIncludeStdlib(options.IncludeStd),
 		app.WithLicenseDetector(licenseDetector),
+		app.WithNoGraph(options.NoGraph),
 		app.WithMainDir(options.Main),
 		app.WithShortPURLS(options.ShortPURLs))
 	if err != nil {
