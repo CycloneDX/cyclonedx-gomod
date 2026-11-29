@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	cdx "github.com/CycloneDX/cyclonedx-go"
 	"github.com/go-enry/go-license-detector/v4/licensedb"
@@ -109,7 +110,19 @@ func (d detector) Detect(path, version, dir string) ([]cdx.License, error) {
 
 	return []cdx.License{
 		{
-			ID: detectedLicense,
+			ID: spdxLicenseID(detectedLicense),
 		},
 	}, nil
+}
+
+// deprecatedLicensePrefix is prepended by go-license-detector to the names of
+// licenses that SPDX has deprecated, for example "deprecated_GPL-2.0+".
+const deprecatedLicensePrefix = "deprecated_"
+
+// spdxLicenseID turns a go-license-detector match name into an SPDX license ID.
+//
+// Deprecated SPDX IDs such as "GPL-2.0+" are still part of the SPDX license list,
+// and thus valid values for a CycloneDX license ID. The "deprecated_" prefix is not.
+func spdxLicenseID(detectedLicense string) string {
+	return strings.TrimPrefix(detectedLicense, deprecatedLicensePrefix)
 }
