@@ -39,3 +39,20 @@ func TestDetector_Detect(t *testing.T) {
 		require.Empty(t, licenses)
 	})
 }
+
+func TestSPDXLicenseID(t *testing.T) {
+	testCases := map[string]string{
+		"Apache-2.0":             "Apache-2.0",
+		"GPL-2.0-or-later":       "GPL-2.0-or-later",
+		"deprecated_GPL-2.0+":    "GPL-2.0+",
+		"deprecated_LGPL-2.1+":   "LGPL-2.1+",
+		"deprecated_eCos-2.0":    "eCos-2.0",
+		"not_deprecated_GPL-2.0": "not_deprecated_GPL-2.0",
+	}
+
+	for detected, want := range testCases {
+		t.Run(detected, func(t *testing.T) {
+			assert.Equal(t, want, spdxLicenseID(detected))
+		})
+	}
+}
