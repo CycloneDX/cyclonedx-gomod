@@ -20,6 +20,7 @@ package app
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -249,6 +250,53 @@ func TestGenerator_Generate(t *testing.T) {
 		testutil.RequireStdlibComponentToBeRedacted(t, bom, true, false)
 		testutil.RequireMatchingSBOMSnapshot(t, snapShooter, bom, cyclonedx.BOMFileFormatJSON)
 	})
+}
+
+func TestGenerator_GenerateNoGraph(t *testing.T) {
+	testutil.SkipIfShort(t)
+
+	for _, mainDir := range []string{".", "cmd/app"} {
+		t.Run(mainDir, func(t *testing.T) {
+			fixturePath := testutil.ExtractFixtureArchive(t, "../testdata/simple-vendor.tar.gz")
+			if mainDir != "." {
+				require.NoError(t, os.MkdirAll(filepath.Join(fixturePath, mainDir), 0700))
+				require.NoError(t, os.Rename(filepath.Join(fixturePath, "main.go"), filepath.Join(fixturePath, mainDir, "main.go")))
+			}
+			t.Setenv("GOFLAGS", "-mod=vendor")
+			t.Setenv("GOWORK", "off")
+
+			opts := []Option{
+				WithMainDir(mainDir),
+				WithIncludeFiles(true),
+				WithIncludePackages(true),
+				WithIncludePaths(true),
+				WithIncludeStdlib(true),
+				WithLicenseDetector(local.NewDetector(zerolog.Nop(), local.DefaultMinDetectionConfidence)),
+				WithLogger(testutil.SilentLogger),
+			}
+			g, err := NewGenerator(fixturePath, opts...)
+			require.NoError(t, err)
+			withGraph, err := g.Generate()
+			require.NoError(t, err)
+			require.NotNil(t, withGraph.Dependencies)
+			require.NotEmpty(t, *withGraph.Dependencies)
+
+			// Vendor must suffice without cached module metadata or downloads.
+			t.Setenv("GOMODCACHE", t.TempDir())
+			t.Setenv("GOPROXY", "off")
+			t.Setenv("GONOPROXY", "none")
+			t.Setenv("GOSUMDB", "off")
+			t.Setenv("GOTOOLCHAIN", "local")
+			g, err = NewGenerator(fixturePath, append(opts, WithNoGraph(true))...)
+			require.NoError(t, err)
+			withoutGraph, err := g.Generate()
+			require.NoError(t, err)
+			require.NotNil(t, withoutGraph.Dependencies)
+			require.Empty(t, *withoutGraph.Dependencies)
+			require.Equal(t, withGraph.Metadata.Component, withoutGraph.Metadata.Component)
+			require.Equal(t, withGraph.Components, withoutGraph.Components)
+		})
+	}
 }
 
 func TestGenerator_CreateBuildProperties(t *testing.T) {

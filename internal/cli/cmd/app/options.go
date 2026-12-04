@@ -41,6 +41,7 @@ type Options struct {
 	IncludePaths    bool
 	Main            string
 	ModuleDir       string
+	NoGraph         bool
 }
 
 func (o *Options) RegisterFlags(fs *flag.FlagSet) {
@@ -48,6 +49,7 @@ func (o *Options) RegisterFlags(fs *flag.FlagSet) {
 	o.OutputOptions.RegisterFlags(fs)
 	o.SBOMOptions.RegisterFlags(fs)
 
+	fs.BoolVar(&o.NoGraph, "no-graph", false, "Skip go mod graph and omit dependency relationships")
 	fs.BoolVar(&o.IncludeFiles, "files", false, "Include files")
 	fs.BoolVar(&o.IncludePackages, "packages", false, "Include packages")
 	fs.BoolVar(&o.IncludePaths, "paths", false, "Include file paths relative to their module root")

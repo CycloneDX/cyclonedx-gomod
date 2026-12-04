@@ -47,6 +47,7 @@ type generator struct {
 	licenseDetector licensedetect.Detector
 	mainDir         string
 	moduleDir       string
+	noGraph         bool
 	shortPURLs      bool
 }
 
@@ -95,11 +96,13 @@ func (g generator) Generate() (*cdx.BOM, error) {
 		}
 	}
 
-	// Dependencies need to be applied prior to determining the main
-	// module's version, because `go mod graph` omits that version.
-	err = gomod.ApplyModuleGraph(g.logger, g.moduleDir, modules)
-	if err != nil {
-		return nil, fmt.Errorf("failed to apply module graph: %w", err)
+	if !g.noGraph {
+		// Dependencies need to be applied prior to determining the main
+		// module's version, because `go mod graph` omits that version.
+		err = gomod.ApplyModuleGraph(g.logger, g.moduleDir, modules)
+		if err != nil {
+			return nil, fmt.Errorf("failed to apply module graph: %w", err)
+		}
 	}
 
 	modules[appModuleIndex].Version, err = gomod.GetModuleVersion(g.logger, modules[appModuleIndex].Dir)
@@ -142,7 +145,10 @@ func (g generator) Generate() (*cdx.BOM, error) {
 	}
 	components = append(components[0:appModuleIndex], components[appModuleIndex+1:]...)
 
-	dependencies := sbom.BuildDependencyGraph(modules)
+	dependencies := make([]cdx.Dependency, 0)
+	if !g.noGraph {
+		dependencies = sbom.BuildDependencyGraph(modules)
+	}
 
 	bom := cdx.NewBOM()
 	bom.Metadata = &cdx.Metadata{
