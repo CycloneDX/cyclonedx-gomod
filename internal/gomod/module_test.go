@@ -24,7 +24,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/package-url/packageurl-go"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -196,4 +199,135 @@ func TestResolveLocalReplacementPreservesResolvedDirectory(t *testing.T) {
 	require.Equal(t, "example.com/org/project/deploy", modules[0].Replace.Path)
 	require.Equal(t, replacementDir, modules[0].Replace.Dir)
 	require.True(t, modules[0].Replace.Local)
+}
+
+func TestResolveLocalReplacementVersion(t *testing.T) {
+	t.Run("InsideMainRepository", func(t *testing.T) {
+		mainModuleDir := t.TempDir()
+		writeTestModule(t, mainModuleDir, "example.org/app")
+		replacementDir := filepath.Join(mainModuleDir, "dep")
+		writeTestModule(t, replacementDir, "example.org/dep")
+		commitAndTagRepo(t, mainModuleDir, "v0.0.1")
+
+		// v1.2.3 is the version required by the main module. It is intentionally
+		// not copied: the local tree may not match that release. v0.0.1 is the
+		// main module's tag and must not be inherited either.
+		modules := []Module{{
+			Path:    "example.org/dep",
+			Version: "v1.2.3",
+			Replace: &Module{Path: "./dep"},
+		}}
+		require.NoError(t, ResolveLocalReplacements(zerolog.Nop(), mainModuleDir, modules))
+
+		require.Equal(t, "v1.2.3", modules[0].Version)
+		require.Equal(t, "example.org/dep", modules[0].Replace.Path)
+		require.Empty(t, modules[0].Replace.Version)
+		require.True(t, modules[0].Replace.Local)
+
+		mainVersion, err := GetModuleVersion(zerolog.Nop(), mainModuleDir)
+		require.NoError(t, err)
+		require.Equal(t, "v0.0.1", mainVersion)
+	})
+
+	t.Run("OwnRepository", func(t *testing.T) {
+		mainModuleDir := t.TempDir()
+		writeTestModule(t, mainModuleDir, "example.org/app")
+		commitAndTagRepo(t, mainModuleDir, "v0.0.1")
+
+		replacementDir := filepath.Join(mainModuleDir, "dep")
+		writeTestModule(t, replacementDir, "example.org/dep")
+		commitAndTagRepo(t, replacementDir, "v3.1.0")
+
+		modules := []Module{{
+			Replace: &Module{Path: "./dep"},
+		}}
+		require.NoError(t, ResolveLocalReplacements(zerolog.Nop(), mainModuleDir, modules))
+
+		require.Equal(t, "example.org/dep", modules[0].Replace.Path)
+		require.Equal(t, "v3.1.0", modules[0].Replace.Version)
+		require.True(t, modules[0].Replace.Local)
+	})
+
+	t.Run("NestedInOwnRepository", func(t *testing.T) {
+		root := t.TempDir()
+		mainModuleDir := filepath.Join(root, "app")
+		writeTestModule(t, mainModuleDir, "example.org/app")
+		commitAndTagRepo(t, mainModuleDir, "v0.0.1")
+
+		replacementDir := filepath.Join(root, "other", "nested", "dep")
+		writeTestModule(t, replacementDir, "example.org/dep")
+		commitAndTagRepo(t, filepath.Join(root, "other"), "v2.3.4")
+
+		modules := []Module{{
+			Replace: &Module{Path: filepath.Join("..", "other", "nested", "dep")},
+		}}
+		require.NoError(t, ResolveLocalReplacements(zerolog.Nop(), mainModuleDir, modules))
+
+		require.Equal(t, "example.org/dep", modules[0].Replace.Path)
+		require.Equal(t, "v2.3.4", modules[0].Replace.Version)
+		require.True(t, modules[0].Replace.Local)
+	})
+
+	t.Run("RepositoryRoot", func(t *testing.T) {
+		repoDir := t.TempDir()
+		writeTestModule(t, repoDir, "example.org/dep")
+		mainModuleDir := filepath.Join(repoDir, "app")
+		require.NoError(t, os.MkdirAll(mainModuleDir, 0o755))
+		commitAndTagRepo(t, repoDir, "v1.2.3")
+
+		modules := []Module{{
+			Replace: &Module{Path: "../"},
+		}}
+		require.NoError(t, ResolveLocalReplacements(zerolog.Nop(), mainModuleDir, modules))
+
+		require.Equal(t, "example.org/dep", modules[0].Replace.Path)
+		require.Equal(t, "v1.2.3", modules[0].Replace.Version)
+
+		mainVersion, err := GetModuleVersion(zerolog.Nop(), mainModuleDir)
+		require.NoError(t, err)
+		require.Equal(t, "v1.2.3", mainVersion)
+	})
+}
+
+func writeTestModule(t *testing.T, dir, modulePath string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	body := "module " + modulePath + "\n\ngo 1.22\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(body), 0o600))
+}
+
+func commitAndTagRepo(t *testing.T, dir, tag string) {
+	t.Helper()
+
+	repo, err := git.PlainInit(dir, false)
+	require.NoError(t, err)
+
+	worktree, err := repo.Worktree()
+	require.NoError(t, err)
+
+	err = filepath.WalkDir(dir, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if entry.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, relErr := filepath.Rel(dir, path)
+		if relErr != nil {
+			return relErr
+		}
+		_, addErr := worktree.Add(filepath.ToSlash(rel))
+		return addErr
+	})
+	require.NoError(t, err)
+
+	when := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	signature := &object.Signature{Name: "Test", Email: "test@example.com", When: when}
+	hash, err := worktree.Commit("init", &git.CommitOptions{Author: signature, Committer: signature})
+	require.NoError(t, err)
+	_, err = repo.CreateTag(tag, hash, nil)
+	require.NoError(t, err)
 }
