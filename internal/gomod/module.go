@@ -194,6 +194,11 @@ func sortModules(modules []Module) {
 }
 
 // ResolveLocalReplacements tries to resolve paths and versions for local replacement modules.
+//
+// A version is recorded only when it comes from the replacement's own Git
+// repository. A replacement that is merely a directory inside the main
+// module's repository keeps an empty version, rather than inheriting that
+// repository's tag or pseudo-version.
 func ResolveLocalReplacements(logger zerolog.Logger, mainModuleDir string, modules []Module) error {
 	for i, module := range modules {
 		if module.Replace == nil {
@@ -221,7 +226,7 @@ func ResolveLocalReplacements(logger zerolog.Logger, mainModuleDir string, modul
 			continue
 		}
 
-		err := resolveLocalReplacement(logger, localModuleDir, module.Replace)
+		err := resolveLocalReplacement(logger, mainModuleDir, localModuleDir, module.Replace)
 		if err != nil {
 			return fmt.Errorf("resolving local module %s failed: %w", module.Replace.Coordinates(), err)
 		}
@@ -230,7 +235,7 @@ func ResolveLocalReplacements(logger zerolog.Logger, mainModuleDir string, modul
 	return nil
 }
 
-func resolveLocalReplacement(logger zerolog.Logger, localModuleDir string, module *Module) error {
+func resolveLocalReplacement(logger zerolog.Logger, mainModuleDir, localModuleDir string, module *Module) error {
 	logger.Debug().
 		Str("moduleDir", localModuleDir).
 		Msg("resolving local replacement module")
@@ -244,12 +249,18 @@ func resolveLocalReplacement(logger zerolog.Logger, localModuleDir string, modul
 	module.Dir = localModuleDir
 	module.Local = true
 
-	// Try to resolve the version. Only works when module.Dir is a Git repo.
+	// Try to resolve the version. Only works when the replacement has its own
+	// Git repository. A directory inside the main module's repository must not
+	// inherit that repository's tag or pseudo-version: the local tree is not
+	// that release, and reporting it as such makes vulnerability scanners flag
+	// the wrong module.
 	if module.Version == "" {
-		version, err := GetModuleVersion(logger, module.Dir)
-		if err == nil {
-			module.Version = version
-		} else {
+		if localReplacementInheritsMainVCS(mainModuleDir, module.Dir) {
+			logger.Debug().
+				Str("module", module.Path).
+				Str("moduleDir", localModuleDir).
+				Msg("not inheriting version from the main module repository")
+		} else if version, err := GetModuleVersion(logger, module.Dir); err != nil {
 			// We don't fail with an error here, because our possibilities are limited.
 			// module.Dir may be a Mercurial repo or just a normal directory, in which case we
 			// cannot detect versions reliably right now.
@@ -258,6 +269,8 @@ func resolveLocalReplacement(logger zerolog.Logger, localModuleDir string, modul
 				Str("module", module.Path).
 				Str("moduleDir", localModuleDir).
 				Msg("failed to resolve version of local module")
+		} else {
+			module.Version = version
 		}
 	}
 

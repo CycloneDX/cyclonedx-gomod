@@ -66,6 +66,53 @@ func GetModuleVersion(logger zerolog.Logger, moduleDir string) (string, error) {
 	}
 }
 
+// gitRepoRoot returns the root of the Git repository that contains dir.
+// Directories are walked upwards, matching GetModuleVersion, so a module
+// nested inside its own repository still resolves to that repository.
+func gitRepoRoot(dir string) (string, error) {
+	repoDir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+
+	for {
+		_, openErr := git.PlainOpen(repoDir)
+		if openErr == nil {
+			return repoDir, nil
+		}
+		if !errors.Is(openErr, git.ErrRepositoryNotExists) {
+			return "", openErr
+		}
+		if strings.HasSuffix(repoDir, string(filepath.Separator)) {
+			return "", openErr
+		}
+		repoDir = filepath.Dir(repoDir)
+	}
+}
+
+// localReplacementInheritsMainVCS reports whether moduleDir is inside the
+// main module's Git repository without being that repository's root.
+//
+// The tag or pseudo-version of that repository belongs to the main module.
+// A replacement that lives in a different repository, or that is itself the
+// repository root, has VCS information of its own and returns false.
+func localReplacementInheritsMainVCS(mainModuleDir, moduleDir string) bool {
+	moduleRoot, err := gitRepoRoot(moduleDir)
+	if err != nil {
+		return false
+	}
+	mainRoot, err := gitRepoRoot(mainModuleDir)
+	if err != nil || moduleRoot != mainRoot {
+		return false
+	}
+
+	absModuleDir, err := filepath.Abs(moduleDir)
+	if err != nil {
+		return false
+	}
+	return filepath.Clean(absModuleDir) != filepath.Clean(moduleRoot)
+}
+
 // GetVersionFromTag checks if the HEAD commit is annotated with a tag and if it is, returns that tag's name.
 // If the HEAD commit is not tagged, a pseudo version will be generated and returned instead.
 func GetVersionFromTag(logger zerolog.Logger, moduleDir string) (string, error) {
