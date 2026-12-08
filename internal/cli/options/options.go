@@ -100,7 +100,7 @@ func (o *OutputOptions) RegisterFlags(fs *flag.FlagSet) {
 	fs.BoolVar(&o.UseJSON, "json", false, "Output in JSON")
 	fs.StringVar(&o.OutputFilePath, "output", "-", "Output file path (or - for STDOUT)")
 	fs.StringVar(&o.OutputVersion, "output-version", cdx.SpecVersion1_6.String(),
-		fmt.Sprintf("Output spec verson (%s)", strings.Join(versionChoices, ", ")))
+		fmt.Sprintf("Output spec version (%s)", strings.Join(versionChoices, ", ")))
 	fs.BoolVar(&o.DisableHTMLEscape, "disable-html-escape", false, "Disable HTML escaping in JSON output")
 }
 
