@@ -20,6 +20,7 @@ package module
 import (
 	"encoding/base64"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -53,7 +54,12 @@ func WithLicenses(detector licensedetect.Detector) Option {
 			return nil
 		}
 
-		detectedLicenses, err := detector.Detect(module.Path, module.Version, module.Dir)
+		licenseDir := module.Dir
+		if module.Path == gomod.StdlibModulePath {
+			// The standard library lives in GOROOT/src, but its LICENSE is in GOROOT.
+			licenseDir = filepath.Dir(licenseDir)
+		}
+		detectedLicenses, err := detector.Detect(module.Path, module.Version, licenseDir)
 		if err != nil {
 			return fmt.Errorf("failed to detect licenses for %s: %v", module.Coordinates(), err)
 		}
