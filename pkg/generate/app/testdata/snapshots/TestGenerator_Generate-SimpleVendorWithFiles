@@ -445,7 +445,16 @@
       "version": "REDACTED",
       "scope": "required",
       "purl": "pkg:golang/std@REDACTED?goarch=REDACTED\u0026goos=REDACTED\u0026type=module",
-      "components": []
+      "components": [],
+      "evidence": {
+        "licenses": [
+          {
+            "license": {
+              "id": "BSD-3-Clause"
+            }
+          }
+        ]
+      }
     }
   ],
   "dependencies": [
