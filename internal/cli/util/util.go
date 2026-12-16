@@ -46,7 +46,7 @@ func AddCommonMetadata(logger zerolog.Logger, bom *cdx.BOM, sbomOptions options.
 		bom.Metadata.Timestamp = time.Now().Format(time.RFC3339)
 	}
 	bom.Metadata.Tools = &cdx.ToolsChoice{
-		Tools: &[]cdx.Tool{*tool}, //nolint:staticcheck
+		Components: &[]cdx.Component{*tool},
 	}
 
 	return nil

@@ -104,7 +104,7 @@ func BuildDependencyGraph(modules []gomod.Module) []cdx.Dependency {
 	return depGraph
 }
 
-func BuildToolMetadata(logger zerolog.Logger) (*cdx.Tool, error) { //nolint:staticcheck
+func BuildToolMetadata(logger zerolog.Logger) (*cdx.Component, error) {
 	toolExePath, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -116,11 +116,12 @@ func BuildToolMetadata(logger zerolog.Logger) (*cdx.Tool, error) { //nolint:stat
 		return nil, fmt.Errorf("failed to calculate tool hashes: %w", err)
 	}
 
-	return &cdx.Tool{ //nolint:staticcheck
-		Vendor:  "CycloneDX",
-		Name:    "cyclonedx-gomod",
-		Version: version.Info.Version,
-		Hashes:  &toolHashes,
+	return &cdx.Component{
+		Type:     cdx.ComponentTypeApplication,
+		Supplier: &cdx.OrganizationalEntity{Name: "CycloneDX"},
+		Name:     "cyclonedx-gomod",
+		Version:  version.Info.Version,
+		Hashes:   &toolHashes,
 		ExternalReferences: &[]cdx.ExternalReference{
 			{
 				Type: cdx.ERTypeVCS,
