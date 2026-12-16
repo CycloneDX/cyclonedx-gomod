@@ -18,6 +18,7 @@
 package util
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/CycloneDX/cyclonedx-go"
@@ -84,4 +85,35 @@ func TestAddCommonMetadata(t *testing.T) {
 		}))
 		require.Empty(t, bom.Metadata.Timestamp)
 	})
+}
+
+func TestToolMetadataVersions(t *testing.T) {
+	for _, version := range []cyclonedx.SpecVersion{cyclonedx.SpecVersion1_4, cyclonedx.SpecVersion1_5, cyclonedx.SpecVersion1_6, cyclonedx.SpecVersion1_7} {
+		t.Run(version.String(), func(t *testing.T) {
+			bom := cyclonedx.NewBOM()
+			require.NoError(t, AddCommonMetadata(zerolog.Nop(), bom, options.SBOMOptions{}))
+			var buf bytes.Buffer
+			require.NoError(t, cyclonedx.NewBOMEncoder(&buf, cyclonedx.BOMFileFormatJSON).EncodeVersion(bom, version))
+			var decoded cyclonedx.BOM
+			require.NoError(t, cyclonedx.NewBOMDecoder(&buf, cyclonedx.BOMFileFormatJSON).Decode(&decoded))
+			require.NotNil(t, decoded.Metadata)
+			tools := decoded.Metadata.Tools
+			require.NotNil(t, tools)
+			if version == cyclonedx.SpecVersion1_4 {
+				require.NotNil(t, tools.Tools)                          //nolint:staticcheck
+				require.Len(t, *tools.Tools, 1)                         //nolint:staticcheck
+				require.Equal(t, "CycloneDX", (*tools.Tools)[0].Vendor) //nolint:staticcheck
+				return
+			}
+			require.NotNil(t, tools.Components)
+			require.Len(t, *tools.Components, 1)
+			tool := (*tools.Components)[0]
+			require.Equal(t, cyclonedx.ComponentTypeApplication, tool.Type)
+			require.Equal(t, "cyclonedx-gomod", tool.Name)
+			require.NotNil(t, tool.Supplier)
+			require.Equal(t, "CycloneDX", tool.Supplier.Name)
+			require.NotNil(t, tool.Hashes)
+			require.NotEmpty(t, *tool.Hashes)
+		})
+	}
 }
