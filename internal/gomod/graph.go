@@ -93,6 +93,12 @@ func parseModuleGraph(logger zerolog.Logger, reader io.Reader, modules []Module)
 			continue
 		}
 
+		// An older requirement on the same module can resolve to the
+		// dependant itself after minimal version selection.
+		if dependant == dependency {
+			continue
+		}
+
 		if dependant.Main && dependency.Indirect {
 			logger.Debug().
 				Str("dependant", dependant.Coordinates()).

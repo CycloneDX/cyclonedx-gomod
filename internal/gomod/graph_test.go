@@ -18,10 +18,29 @@
 package gomod
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
+
+func TestParseModuleGraphSkipsSelfDependency(t *testing.T) {
+	modules := []Module{
+		{Path: "example.org/a", Version: "v1.1.0"},
+		{Path: "example.org/b", Version: "v1.1.0"},
+	}
+	graph := strings.NewReader(`example.org/a@v1.1.0 example.org/a@v1.0.0
+example.org/a@v1.1.0 example.org/b@v1.0.0
+example.org/b@v1.1.0 example.org/a@v1.0.0
+`)
+	require.NoError(t, parseModuleGraph(zerolog.Nop(), graph, modules))
+	// Keep both directions of a cycle between distinct selected modules.
+	require.Len(t, modules[0].Dependencies, 1)
+	require.Same(t, &modules[1], modules[0].Dependencies[0])
+	require.Len(t, modules[1].Dependencies, 1)
+	require.Same(t, &modules[0], modules[1].Dependencies[0])
+}
 
 func TestFindModule(t *testing.T) {
 	t.Run("Empty", func(t *testing.T) {
