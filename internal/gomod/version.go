@@ -126,14 +126,27 @@ func GetLatestTag(logger zerolog.Logger, repo *git.Repository, headCommit *objec
 
 	err = tagRefs.ForEach(func(ref *plumbing.Reference) error {
 		if semver.IsValid(ref.Name().Short()) {
-			rev := plumbing.Revision(ref.Name().String())
-
-			commitHash, err := repo.ResolveRevision(rev)
-			if err != nil {
+			// Peel annotated tags, including tags that point to other tags.
+			commitHash := ref.Hash()
+			tagObj, err := repo.TagObject(commitHash)
+			for err == nil && tagObj.TargetType == plumbing.TagObject {
+				tagObj, err = repo.TagObject(tagObj.Target)
+			}
+			switch {
+			case err == nil && tagObj.TargetType != plumbing.CommitObject:
+				logger.Debug().
+					Str("tag", ref.Name().Short()).
+					Str("hash", ref.Hash().String()).
+					Str("reason", "does not point to a commit").
+					Msg("skipping tag")
+				return nil
+			case err == nil:
+				commitHash = tagObj.Target
+			case !errors.Is(err, plumbing.ErrObjectNotFound):
 				return err
 			}
 
-			commit, err := repo.CommitObject(*commitHash)
+			commit, err := repo.CommitObject(commitHash)
 			if err != nil {
 				return err
 			}
