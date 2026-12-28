@@ -72,7 +72,7 @@ func SetSerialNumber(bom *cdx.BOM, sbomOptions options.SBOMOptions) error {
 }
 
 // WriteBOM writes the given bom according to the provided OutputOptions.
-func WriteBOM(bom *cdx.BOM, outputOptions options.OutputOptions) error {
+func WriteBOM(bom *cdx.BOM, outputOptions options.OutputOptions) (err error) {
 	var outputFormat cdx.BOMFileFormat
 	if outputOptions.UseJSON {
 		outputFormat = cdx.BOMFileFormatJSON
@@ -93,7 +93,11 @@ func WriteBOM(bom *cdx.BOM, outputOptions options.OutputOptions) error {
 		if err != nil {
 			return fmt.Errorf("failed to create output file %s: %w", outputOptions.OutputFilePath, err)
 		}
-		defer outputFile.Close()
+		defer func() {
+			if cerr := outputFile.Close(); cerr != nil && err == nil {
+				err = fmt.Errorf("failed to close output file %s: %w", outputOptions.OutputFilePath, cerr)
+			}
+		}()
 		outputWriter = outputFile
 	}
 
@@ -104,8 +108,8 @@ func WriteBOM(bom *cdx.BOM, outputOptions options.OutputOptions) error {
 		encoder.SetEscapeHTML(false)
 	}
 
-	if err := encoder.EncodeVersion(bom, outputVersion); err != nil {
-		return fmt.Errorf("failed to encode sbom: %w", err)
+	if encErr := encoder.EncodeVersion(bom, outputVersion); encErr != nil {
+		return fmt.Errorf("failed to encode sbom: %w", encErr)
 	}
 
 	return nil
