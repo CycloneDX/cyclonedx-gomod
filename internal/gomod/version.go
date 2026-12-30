@@ -20,6 +20,7 @@ package gomod
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/rs/zerolog"
+	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
 )
@@ -41,13 +43,14 @@ func GetModuleVersion(logger zerolog.Logger, moduleDir string) (string, error) {
 		Str("moduleDir", moduleDir).
 		Msg("detecting module version")
 
-	repoDir, err := filepath.Abs(moduleDir)
+	moduleDirAbs, err := filepath.Abs(moduleDir)
 	if err != nil {
 		return "", err
 	}
 
+	repoDir := moduleDirAbs
 	for {
-		if tagVersion, err := GetVersionFromTag(logger, repoDir); err == nil {
+		if tagVersion, err := GetVersionFromTag(logger, repoDir, moduleDirAbs); err == nil {
 			return tagVersion, nil
 		} else {
 			if errors.Is(err, git.ErrRepositoryNotExists) {
@@ -66,10 +69,12 @@ func GetModuleVersion(logger zerolog.Logger, moduleDir string) (string, error) {
 	}
 }
 
-// GetVersionFromTag checks if the HEAD commit is annotated with a tag and if it is, returns that tag's name.
-// If the HEAD commit is not tagged, a pseudo version will be generated and returned instead.
-func GetVersionFromTag(logger zerolog.Logger, moduleDir string) (string, error) {
-	repo, err := git.PlainOpen(moduleDir)
+// GetVersionFromTag checks if the HEAD commit of the repository in repoDir is annotated with a tag and if it is,
+// returns that tag's name. If the HEAD commit is not tagged, a pseudo version will be generated and returned
+// instead. When no tag exists, the pseudo version's major version is derived from the module path declared in
+// the go.mod file in moduleDir, as Go's module major version is encoded in the path's /vN suffix.
+func GetVersionFromTag(logger zerolog.Logger, repoDir string, moduleDir string) (string, error) {
+	repo, err := git.PlainOpen(repoDir)
 	if err != nil {
 		return "", err
 	}
@@ -87,7 +92,7 @@ func GetVersionFromTag(logger zerolog.Logger, moduleDir string) (string, error) 
 	latestTag, err := GetLatestTag(logger, repo, headCommit)
 	if err != nil {
 		if errors.Is(err, plumbing.ErrObjectNotFound) {
-			return module.PseudoVersion("v0", "", headCommit.Author.When, headCommit.Hash.String()[:12]), nil
+			return module.PseudoVersion(moduleMajor(moduleDir), "", headCommit.Author.When, headCommit.Hash.String()[:12]), nil
 		}
 
 		return "", err
@@ -103,6 +108,42 @@ func GetVersionFromTag(logger zerolog.Logger, moduleDir string) (string, error) 
 		latestTag.commit.Author.When,
 		latestTag.commit.Hash.String()[:12],
 	), nil
+}
+
+// moduleMajor returns the major version base for pseudo versions of the module declared by the go.mod file
+// in dir. Per the Go modules reference, a module's major version is encoded in the last element of its path
+// as a /vN suffix, so the base is that suffix (e.g. "v2" for "example.com/mod/v2"), or "v0" when the path
+// has no such suffix, or when go.mod is missing or invalid.
+func moduleMajor(dir string) string {
+	const fallback = "v0"
+
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return fallback
+	}
+
+	file, err := modfile.Parse("go.mod", data, nil)
+	if err != nil || file.Module == nil {
+		return fallback
+	}
+
+	path := file.Module.Mod.Path
+	if slash := strings.LastIndexByte(path, '/'); slash >= 0 {
+		path = path[slash+1:]
+	}
+
+	// Only v2 and higher are valid major suffixes for module paths.
+	if len(path) < 2 || path[0] != 'v' || path[1] == '0' || path[1] == '1' {
+		return fallback
+	}
+
+	for _, c := range path[2:] {
+		if c < '0' || c > '9' {
+			return fallback
+		}
+	}
+
+	return path
 }
 
 type tag struct {
