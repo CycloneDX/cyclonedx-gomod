@@ -42,3 +42,27 @@ func TestToComponent(t *testing.T) {
 	require.Equal(t, "moduleVersion", c.Version)
 	require.Equal(t, "pkg:golang/packagePath@moduleVersion?type=package", c.PackageURL)
 }
+
+func TestToComponentEmptyVersion(t *testing.T) {
+	// A module without version, e.g. a module replaced by a local directory.
+	m := gomod.Module{
+		Path: "modulePath",
+	}
+
+	p := gomod.Package{
+		ImportPath: "packagePath",
+	}
+
+	t.Run("Base PURL", func(t *testing.T) {
+		c, err := ToComponent(zerolog.Nop(), p, m)
+		require.NoError(t, err)
+		require.Equal(t, "", c.Version)
+		require.Equal(t, "pkg:golang/packagePath?type=package", c.PackageURL)
+	})
+
+	t.Run("Short PURL", func(t *testing.T) {
+		c, err := ToComponent(zerolog.Nop(), p, m, WithShortPURL(true))
+		require.NoError(t, err)
+		require.Equal(t, "pkg:golang/packagePath", c.PackageURL)
+	})
+}

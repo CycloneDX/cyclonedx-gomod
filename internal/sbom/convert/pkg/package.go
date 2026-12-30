@@ -86,11 +86,21 @@ func WithFiles(enabled bool, pathEnabled bool) Option {
 func WithShortPURL(enabled bool) Option {
 	return func(_ zerolog.Logger, pkg gomod.Package, module gomod.Module, component *cdx.Component) error {
 		if enabled {
-			component.PackageURL = fmt.Sprintf("pkg:golang/%s@%s", pkg.ImportPath, module.Version)
+			component.PackageURL = packagePURL(pkg.ImportPath, module.Version)
 		}
 
 		return nil
 	}
+}
+
+// packagePURL builds the PURL of a Go package,
+// omitting the version qualifier if the module has no version.
+func packagePURL(importPath, version string) string {
+	if version == "" {
+		return fmt.Sprintf("pkg:golang/%s", importPath)
+	}
+
+	return fmt.Sprintf("pkg:golang/%s@%s", importPath, version)
 }
 
 func ToComponent(logger zerolog.Logger, pkg gomod.Package, module gomod.Module, options ...Option) (*cdx.Component, error) {
@@ -102,7 +112,7 @@ func ToComponent(logger zerolog.Logger, pkg gomod.Package, module gomod.Module, 
 		Type:       cdx.ComponentTypeLibrary,
 		Name:       pkg.ImportPath,
 		Version:    module.Version,
-		PackageURL: fmt.Sprintf("pkg:golang/%s@%s?type=package", pkg.ImportPath, module.Version),
+		PackageURL: packagePURL(pkg.ImportPath, module.Version) + "?type=package",
 	}
 
 	for _, option := range options {

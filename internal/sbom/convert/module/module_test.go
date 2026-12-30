@@ -278,6 +278,30 @@ func TestToComponent(t *testing.T) {
 		require.Equal(t, cdx.ScopeRequired, component.Scope)
 	})
 
+	t.Run("With Replace and Packages", func(t *testing.T) {
+		// Packages are loaded into the original module, even if it is
+		// replaced (e.g. by a local directory with no version).
+		module := gomod.Module{
+			Path:    "path",
+			Version: "version",
+			Replace: &gomod.Module{
+				Path: "pathReplace",
+			},
+			Packages: []gomod.Package{
+				{ImportPath: "path/pkg1"},
+			},
+		}
+
+		component, err := ToComponent(zerolog.Nop(), module, WithPackages(true))
+		require.NoError(t, err)
+		require.NotNil(t, component)
+		require.Equal(t, "pathReplace", component.Name)
+		require.NotNil(t, component.Components)
+		require.Len(t, *component.Components, 1)
+		require.Equal(t, "path/pkg1", (*component.Components)[0].Name)
+		require.Equal(t, "pkg:golang/path/pkg1?type=package", (*component.Components)[0].PackageURL)
+	})
+
 	t.Run("WithSum", func(t *testing.T) {
 		module := gomod.Module{
 			Path:    "path",

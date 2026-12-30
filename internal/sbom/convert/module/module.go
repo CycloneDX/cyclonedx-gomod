@@ -189,7 +189,10 @@ func WithShortPURL(enabled bool) Option {
 // The component can be further customized using options, before it's returned.
 func ToComponent(logger zerolog.Logger, module gomod.Module, options ...Option) (*cdx.Component, error) {
 	if module.Replace != nil {
-		return ToComponent(logger, *module.Replace, options...)
+		// Packages are loaded into the original module, so pass them to the replacement.
+		replacement := *module.Replace
+		replacement.Packages = module.Packages
+		return ToComponent(logger, replacement, options...)
 	}
 
 	logger.Debug().
